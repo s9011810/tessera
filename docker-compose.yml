@@ -1,0 +1,71 @@
+services:
+  mysql-account:
+    image: mysql:8.0
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: ${ACCOUNT_DB_NAME}
+      MYSQL_USER: ${ACCOUNT_DB_USER}
+      MYSQL_PASSWORD: ${ACCOUNT_DB_PASSWORD}
+    volumes:
+      - mysql_account_data:/var/lib/mysql
+    networks:
+      - internal
+
+  account:
+    build: ./account
+    depends_on:
+      - mysql-account
+    networks:
+      - internal
+    ports:
+      - "8001:8000"   # 除錯期間先開出來，方便直接用瀏覽器/curl 測試
+    volumes:
+      - ./account:/app
+
+  mysql-token:
+    image: mysql:8.0
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: ${TOKEN_DB_NAME}
+      MYSQL_USER: ${TOKEN_DB_USER}
+      MYSQL_PASSWORD: ${TOKEN_DB_PASSWORD}
+    volumes:
+      - mysql_token_data:/var/lib/mysql
+    networks:
+      - internal
+
+  rabbitmq:
+    image: rabbitmq:3-management
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD}
+    ports:
+      - "15672:15672"
+    networks:
+      - internal
+
+  token:
+    build: ./token
+    depends_on:
+      - mysql-token
+      - rabbitmq
+    networks:
+      - internal
+    ports:
+      - "8002:8000"   # 除錯用，跟 account 的 8001 錯開
+    volumes:
+      - ./token:/app
+      - ./token/storage/keys:/app/storage/keys
+
+  redis:
+    image: redis:7-alpine
+    networks:
+      - internal
+
+networks:
+  internal:
+    driver: bridge
+
+volumes:
+  mysql_account_data:
+  mysql_token_data:
