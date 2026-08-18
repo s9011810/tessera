@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\AccountStatus;
+use Eloquent;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
@@ -31,7 +32,7 @@ use Illuminate\Support\Facades\Hash;
  * @method static Builder<static>|User wherePasswordHash($value)
  * @method static Builder<static>|User whereStatus($value)
  * @method static Builder<static>|User whereUpdatedAt($value)
- * @mixin \Eloquent
+ * @mixin Eloquent
  */
 class User extends Model
 {
@@ -68,7 +69,7 @@ class User extends Model
      * @param string $account 帳號名稱
      * @return Builder
      */
-    public function scopeByAccount($query, string $account)
+    public function scopeByAccount(Builder $query, string $account): Builder
     {
         return $query->where('account', $account);
     }
