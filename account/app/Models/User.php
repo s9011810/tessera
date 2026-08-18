@@ -65,6 +65,7 @@ class User extends Model
     /**
      * 依帳號名稱篩選
      *
+     * @noinspection PhpUnused 透過 Eloquent scope 前綴轉換被呼叫（User::byAccount()），非直接呼叫，PHPStorm 靜態分析偵測不到
      * @param Builder $query
      * @param string $account 帳號名稱
      * @return Builder
