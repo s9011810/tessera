@@ -2,10 +2,12 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\JwtKeyIdGenerator;
 use Illuminate\Http\JsonResponse;
 
 class JwksController extends Controller
 {
+    public function __construct(private JwtKeyIdGenerator $keyIdGenerator) {}
 
     /**
      * 產生 JWKS（JSON Web Key Set），提供 RSA 公鑰供其他服務驗證 JWT 簽章
@@ -24,7 +26,7 @@ class JwksController extends Controller
             'kty' => 'RSA',
             'use' => 'sig',
             'alg' => 'RS256',
-            'kid' => $this->generateKid($publicKeyPem),
+            'kid' => $this->keyIdGenerator->generate(),
             'n'   => $this->base64UrlEncode($keyDetails['rsa']['n']),
             'e'   => $this->base64UrlEncode($keyDetails['rsa']['e']),
         ];
