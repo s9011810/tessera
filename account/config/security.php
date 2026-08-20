@@ -10,5 +10,6 @@ return [
     ],
     'register_rate_limit' => [
         'ip_usage_limit' => env('REGISER_IP_USAGE_LIMIT', 50),
+        'rate_window' => env('REGISER_RATE_WINDOW', 3600),
     ]
 ];

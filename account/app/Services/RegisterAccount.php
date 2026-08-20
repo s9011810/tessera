@@ -8,12 +8,10 @@ use App\Support\WindowedCounter;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Log;
 
-class RegisterAccount
+readonly class RegisterAccount
 {
-    private const RATE_WINDOW = 3600; // 1 小時
-
     public function __construct(
-        private readonly WindowedCounter $counter,
+        private WindowedCounter $counter,
     ) {
     }
 
@@ -24,6 +22,7 @@ class RegisterAccount
      * @param string $password 使用者輸入密碼
      * @param string $ipAddress 用於速率限制判斷與失敗記錄的來源 IP
      * @return int 認證成功的使用者 ID（users.id）
+     * @throws AccountAlreadyExistsException
      */
     public function register(string $account, string $password, string $ipAddress): int
     {
@@ -38,6 +37,7 @@ class RegisterAccount
      * @param string $account 使用者輸入帳號
      * @param string $password 使用者輸入密碼
      * @return User 回傳 User model
+     * @throws AccountAlreadyExistsException
      */
     private function createAccount(string $account, string $password): User
     {
@@ -78,7 +78,7 @@ class RegisterAccount
      */
     private function recordRegistrationAttempt(string $ipAddress): void
     {
-        $count = $this->counter->increment("register_attempts:ip:{$ipAddress}", self::RATE_WINDOW);
+        $count = $this->counter->increment("register_attempts:ip:{$ipAddress}", config('security.register_rate_limit.rate_window'));
 
         if ($count > config('security.register_rate_limit.ip_usage_limit')) {
             Log::warning('Suspicious registration rate from IP', [
