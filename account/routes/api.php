@@ -8,4 +8,5 @@ use App\Http\Controllers\AccountController;
 //})->middleware('auth:sanctum');
 
 Route::post('/account/register', [AccountController::class, 'register']);
-Route::post('/account/authenticate', [AccountController::class, 'authenticate']);
+Route::post('/account/authenticate', [AccountController::class, 'authenticate'])
+    ->middleware('verify.service.token');
