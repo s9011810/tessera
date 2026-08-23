@@ -11,10 +11,9 @@ class LoginEventRecorder
     /**
      * 記錄一筆登入失敗事件
      *
-     * @param string $account 使用者輸入帳號
-     * @param string $ipAddress 來源 IP
-     * @param LoginFailureReason $reason 失敗原因
-     * @return void
+     * @param  string  $account  使用者輸入帳號
+     * @param  string  $ipAddress  來源 IP
+     * @param  LoginFailureReason  $reason  失敗原因
      */
     public static function recordFailure(string $account, string $ipAddress, LoginFailureReason $reason): void
     {
@@ -29,9 +28,8 @@ class LoginEventRecorder
     /**
      * 記錄一筆登入成功事件
      *
-     * @param int $userId 使用者 ID（users.id）
-     * @param string $ipAddress 來源 IP
-     * @return void
+     * @param  int  $userId  使用者 ID（users.id）
+     * @param  string  $ipAddress  來源 IP
      */
     public static function recordSuccess(int $userId, string $ipAddress): void
     {

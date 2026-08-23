@@ -6,9 +6,7 @@ use App\Exceptions\InvalidServiceTokenException;
 
 class VerifyServiceToken
 {
-    public function __construct(private readonly JwtVerifier $verifier)
-    {
-    }
+    public function __construct(private readonly JwtVerifier $verifier) {}
 
     /**
      * @throws InvalidServiceTokenException
@@ -17,11 +15,11 @@ class VerifyServiceToken
     {
         $decoded = $this->verifier->verify($serviceToken);
 
-        if (!$this->isSubLegalService($decoded->sub)) {
-            throw new InvalidServiceTokenException();
+        if (! $this->isSubLegalService($decoded->sub)) {
+            throw new InvalidServiceTokenException;
         }
-        if (!$this->isAudForSelf($decoded->aud)) {
-            throw new InvalidServiceTokenException();
+        if (! $this->isAudForSelf($decoded->aud)) {
+            throw new InvalidServiceTokenException;
         }
     }
 

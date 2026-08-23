@@ -45,7 +45,7 @@ class AccountController extends Controller
             );
 
             return response()->json(['user_id' => $userId], 200);
-        } catch (AuthenticationFailedException | AccountLockedException $e) {
+        } catch (AuthenticationFailedException|AccountLockedException $e) {
             return response()->json([], 401);
         } catch (TooManyAttemptsException $e) {
             return response()->json([], 429);

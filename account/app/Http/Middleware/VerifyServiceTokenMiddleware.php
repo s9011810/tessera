@@ -6,7 +6,6 @@ use App\Exceptions\InvalidServiceTokenException;
 use App\Services\VerifyServiceToken;
 use Closure;
 use Illuminate\Http\Request;
-use Symfony\Component\HttpFoundation\Response;
 
 class VerifyServiceTokenMiddleware
 {
