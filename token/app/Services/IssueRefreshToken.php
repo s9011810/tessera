@@ -16,7 +16,7 @@ class IssueRefreshToken
 
         RefreshToken::create([
             'user_id' => $userId,
-            'token_hash' => $this->hasher->generate($rawToken),
+            'token_hash' => $this->hasher->hash($rawToken),
             'family_id' => $familyId,
             'expires_at' => now()->addDays(config('refresh_token.expires_in_days')),
         ]);

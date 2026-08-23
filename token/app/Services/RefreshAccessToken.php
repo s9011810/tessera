@@ -39,7 +39,7 @@ class RefreshAccessToken
      */
     public function refresh(string $incomingToken): array
     {
-        $tokenHash = $this->refreshTokenHasher->generate($incomingToken);
+        $tokenHash = $this->refreshTokenHasher->hash($incomingToken);
 
         return DB::transaction(function () use ($tokenHash) {
             $record = RefreshToken::byTokenHash($tokenHash)->lockForUpdate()->first();

@@ -4,7 +4,7 @@ namespace App\Services;
 
 class RefreshTokenHasher
 {
-    public function generate(string $rawToken): string
+    public function hash(string $rawToken): string
     {
         return hash('sha256', $rawToken);
     }
