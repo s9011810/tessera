@@ -1,8 +1,8 @@
 <?php
 
-use Illuminate\Http\Request;
+use App\Http\Controllers\JwksController;
+use App\Http\Controllers\TokenController;
 use Illuminate\Support\Facades\Route;
 
-use App\Http\Controllers\JwksController;
-
 Route::get('/.well-known/jwks.json', [JwksController::class, 'index']);
+Route::post('/token/refresh', [TokenController::class, 'refresh']);

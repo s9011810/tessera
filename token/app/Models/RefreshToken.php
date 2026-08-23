@@ -1,0 +1,31 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+
+class RefreshToken extends Model
+{
+    protected $fillable = [
+        'user_id',
+        'token_hash',
+        'family_id',
+        'expires_at',
+    ];
+
+    protected $casts = [
+        'revoked' => 'boolean',
+        'revoked_at' => 'datetime',
+        'expires_at' => 'datetime',
+    ];
+
+    public function scopeByTokenHash($query, string $tokenHash)
+    {
+        return $query->where('token_hash', $tokenHash);
+    }
+
+    public function scopeByFamilyId($query, string $familyId)
+    {
+        return $query->where('family_id', $familyId);
+    }
+}
