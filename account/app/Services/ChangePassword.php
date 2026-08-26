@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Events\PasswordChanged;
 use App\Exceptions\InvalidOldPasswordException;
 use App\Exceptions\UserNotFoundException;
 use App\Models\User;
@@ -24,6 +25,7 @@ class ChangePassword
         $user->password = $newPassword;
         $user->password_changed_at = now();
         $user->save();
+        event(new PasswordChanged($user->id));
     }
 
     /**

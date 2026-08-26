@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Middleware\VerifyServiceTokenMiddleware;
+use App\Listeners\PublishPasswordChangedListener;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -18,6 +19,9 @@ return Application::configure(basePath: dirname(__DIR__))
             'verify.service.token' => VerifyServiceTokenMiddleware::class,
         ]);
     })
+    ->withEvents(discover: [
+        __DIR__.'/../app/Listeners',
+    ])
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*'),
