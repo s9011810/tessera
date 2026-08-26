@@ -48,19 +48,4 @@ class JwksController extends Controller
         return rtrim(strtr(base64_encode($data), '+/', '-_'), '=');
     }
 
-    /**
-     * 依公鑰內容產生 kid（Key ID），用於 JWT header 標示簽章所用的金鑰
-     *
-     * 取公鑰 PEM 內容的 SHA-256 hash 前 16 碼作為 kid，
-     * 確保同一把金鑰永遠對應同一個 kid，簽發與驗證兩端才能一致比對。
-     * 未來若需輪替金鑰，可讓 JWKS 的 keys 陣列回傳多把、各自帶不同 kid。
-     *
-     * @param string $publicKeyPem 公鑰 PEM 內容
-     * @return string 16 碼 kid
-     */
-    private function generateKid(string $publicKeyPem): string
-    {
-        // 用公鑰內容算 hash 當 kid，同一把 key 每次算出來的 kid 固定不變
-        return substr(hash('sha256', $publicKeyPem), 0, 16);
-    }
 }
