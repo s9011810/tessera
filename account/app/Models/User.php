@@ -82,7 +82,9 @@ class User extends Model
     protected function password(): Attribute
     {
         return Attribute::make(
-            set: fn (string $value) => ['password_hash' => Hash::make($value)],
+            set: fn (string $value) => ['password_hash' => Hash::make($value, [
+                'rounds' => config('security.bcrypt_cost'),
+            ])],
         );
     }
 }

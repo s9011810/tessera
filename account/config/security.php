@@ -12,4 +12,5 @@ return [
         'ip_usage_limit' => env('REGISER_IP_USAGE_LIMIT', 50),
         'rate_window' => env('REGISER_RATE_WINDOW', 3600),
     ],
+    'bcrypt_cost' => env('BCRYPT_COST', 12),
 ];

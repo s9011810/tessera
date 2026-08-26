@@ -9,6 +9,7 @@ use App\Exceptions\TooManyAttemptsException;
 use App\Models\User;
 use App\Support\LoginEventRecorder;
 use App\Support\WindowedCounter;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
 
 class AuthenticateAccount
@@ -163,10 +164,13 @@ class AuthenticateAccount
     }
 
     /**
-     * 依帳號查找使用者，若不存在則記錄失敗原因並拋出例外
+     * 依帳號查找使用者，若不存在則遞增 IP 嘗試計數、記錄失敗原因並拋出例外
+     *
+     * 帳號不存在時仍會執行一次假的 bcrypt 運算，避免回應時間與帳號存在但密碼錯誤
+     * 的情況產生明顯差異（timing attack 防護）。
      *
      * @param  string  $account  使用者輸入帳號
-     * @param  string  $ipAddress  用於失敗記錄的來源 IP
+     * @param  string  $ipAddress  用於失敗記錄與速率限制計數的來源 IP
      *
      * @throws AuthenticationFailedException 帳號不存在
      */
@@ -175,6 +179,10 @@ class AuthenticateAccount
         $user = User::byAccount($account)->first();
 
         if ($user === null) {
+            $this->incrementIpAttemptCounter($ipAddress);
+
+            Hash::check('dummy', '$2y$' . config('security.bcrypt_cost') . '$' . str_repeat('a', 53));
+
             $this->recorder->recordFailure($account, $ipAddress, LoginFailureReason::AccountNotFound);
             throw new AuthenticationFailedException;
         }
