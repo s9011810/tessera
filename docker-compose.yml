@@ -57,6 +57,18 @@ services:
       - ./token:/app
       - ./token/storage/keys:/app/storage/keys
 
+  token-consumer:
+    build: ./token
+    depends_on:
+      - mysql-token
+      - rabbitmq
+    networks:
+      - internal
+    volumes:
+      - ./token:/app
+      - ./token/storage/keys:/app/storage/keys
+    command: php artisan consume:password-changed
+
   redis:
     image: redis:7-alpine
     networks:
