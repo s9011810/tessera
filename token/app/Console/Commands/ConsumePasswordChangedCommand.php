@@ -9,6 +9,7 @@ use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Log;
 use PhpAmqpLib\Connection\AMQPStreamConnection;
 use PhpAmqpLib\Message\AMQPMessage;
+use PhpAmqpLib\Wire\AMQPTable;
 
 class ConsumePasswordChangedCommand extends Command
 {
@@ -33,6 +34,30 @@ class ConsumePasswordChangedCommand extends Command
 
         $channel = $connection->channel();
 
+        // 1. 先建 DLX，再建 DLQ、綁定
+        $channel->exchange_declare(
+            'token.password_changed.dlx',
+            'fanout',
+            false,
+            true,
+            false
+        );
+
+        $channel->queue_declare(
+            'token.password_changed.dlq',
+            false,
+            true,
+            false,
+            false
+        );
+
+        $channel->queue_bind(
+            'token.password_changed.dlq',
+            'token.password_changed.dlx',
+            ''
+        );
+
+        // 2. 主 exchange
         $channel->exchange_declare(
             config('rabbitmq.exchange'),
             'topic',
@@ -41,16 +66,25 @@ class ConsumePasswordChangedCommand extends Command
             false
         );
 
+        // 3. 主 queue，帶 quorum + delivery-limit + dead-letter-exchange
+        $arguments = new AMQPTable([
+            'x-queue-type' => 'quorum',
+            'x-delivery-limit' => 3,
+            'x-dead-letter-exchange' => 'token.password_changed.dlx',
+        ]);
+
         $channel->queue_declare(
-            'token.password_changed',
+            'token.password_changed.v2',
             false,
             true,
             false,
-            false
+            false,
+            false,
+            $arguments
         );
 
         $channel->queue_bind(
-            'token.password_changed',
+            'token.password_changed.v2',
             config('rabbitmq.exchange'),
             'account.password_changed'
         );
@@ -58,7 +92,7 @@ class ConsumePasswordChangedCommand extends Command
         $channel->basic_qos(null, 1, null);
 
         $channel->basic_consume(
-            'token.password_changed',
+            'token.password_changed.v2',
             '',
             false,
             false,
