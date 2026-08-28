@@ -8,6 +8,7 @@ use App\Services\RevokeService;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Log;
 use PhpAmqpLib\Connection\AMQPStreamConnection;
+use PhpAmqpLib\Exception\AMQPProtocolChannelException;
 use PhpAmqpLib\Message\AMQPMessage;
 use PhpAmqpLib\Wire\AMQPTable;
 
@@ -66,6 +67,9 @@ class ConsumePasswordChangedCommand extends Command
             false
         );
 
+        // 2.5 解除舊版 queue 的 binding，避免訊息繼續進入沒有 consumer 的舊 queue
+        $this->unbindLegacyQueue($connection);
+
         // 3. 主 queue，帶 quorum + delivery-limit + dead-letter-exchange
         $arguments = new AMQPTable([
             'x-queue-type' => 'quorum',
@@ -113,6 +117,28 @@ class ConsumePasswordChangedCommand extends Command
         $connection->close();
 
         return self::SUCCESS;
+    }
+
+    private function unbindLegacyQueue(AMQPStreamConnection $connection): void
+    {
+        $legacyChannel = $connection->channel();
+
+        try {
+            $legacyChannel->queue_declare('token.password_changed', true);
+            $legacyChannel->queue_unbind(
+                'token.password_changed',
+                config('rabbitmq.exchange'),
+                'account.password_changed'
+            );
+        } catch (AMQPProtocolChannelException $e) {
+            if ($e->getCode() !== 404) {
+                throw $e;
+            }
+        } finally {
+            if ($legacyChannel->is_open()) {
+                $legacyChannel->close();
+            }
+        }
     }
 
     private function processMessage(AMQPMessage $message): void
