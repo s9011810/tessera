@@ -234,6 +234,8 @@ class AuthenticateAccount
      * 將帳號鎖定至指定時長後解除，並寫入 DB 使鎖定狀態可跨 Redis 重啟存活
      *
      * @param  User  $user  已達失敗次數上限的使用者
+     *
+     * @return void
      */
     private function lockAccount(User $user): void
     {
