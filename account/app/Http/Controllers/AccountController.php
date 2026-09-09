@@ -5,7 +5,9 @@ namespace App\Http\Controllers;
 use App\Exceptions\AccountAlreadyExistsException;
 use App\Exceptions\AccountLockedException;
 use App\Exceptions\AuthenticationFailedException;
+use App\Exceptions\InvalidOldPasswordException;
 use App\Exceptions\TooManyAttemptsException;
+use App\Exceptions\UserNotFoundException;
 use App\Http\Requests\AuthenticateAccountRequest;
 use App\Http\Requests\ChangePasswordRequest;
 use App\Http\Requests\RegisterAccountRequest;
@@ -16,6 +18,14 @@ use Illuminate\Http\JsonResponse;
 
 class AccountController extends Controller
 {
+    /**
+     * 註冊新帳號。
+     *
+     * @param RegisterAccountRequest $request 已驗證的請求，含 account/password 欄位
+     * @param RegisterAccount $registerAccount 帳號註冊邏輯 Service
+     *
+     * @return JsonResponse 成功回傳新使用者 ID（201）；帳號已存在回 409，不透露細節
+     */
     public function register(
         RegisterAccountRequest $request,
         RegisterAccount $registerAccount
@@ -33,6 +43,15 @@ class AccountController extends Controller
         }
     }
 
+    /**
+     * 帳號密碼登入驗證。
+     *
+     * @param AuthenticateAccountRequest $request 已驗證的請求，含 account/password 欄位
+     * @param AuthenticateAccount $authenticateAccount 帳密驗證邏輯 Service
+     *
+     * @return JsonResponse 成功回傳使用者 ID（200）；帳密錯誤或帳號鎖定統一回 401（不透露細節，
+     *                      防止帳號枚舉）；超過嘗試次數回 429
+     */
     public function authenticate(
         AuthenticateAccountRequest $request,
         AuthenticateAccount $authenticateAccount
@@ -52,16 +71,32 @@ class AccountController extends Controller
         }
     }
 
+    /**
+     * 變更已登入使用者的密碼。
+     *
+     * 密碼變更成功後會觸發 PasswordChanged 事件，非同步通知 token 服務
+     * 撤銷該使用者所有 refresh token（全裝置登出）。
+     *
+     * @param ChangePasswordRequest $request 已驗證的請求，含 old_password/new_password 欄位
+     * @param ChangePassword $changePassword 密碼變更邏輯 Service
+     *
+     * @return JsonResponse 成功回傳 200，body 為空；舊密碼錯誤或使用者不存在統一回 401，
+     *                      不透露具體原因（防止洩漏系統內部狀態）
+     */
     public function changePassword(
         ChangePasswordRequest $request,
         ChangePassword $changePassword
     ): JsonResponse {
-        $changePassword->change(
-            userId: $request->user()->id,
-            oldPassword: $request->validated('old_password'),
-            newPassword: $request->validated('new_password'),
-        );
+        try {
+            $changePassword->change(
+                userId: $request->attributes->get('authenticated_user_id'),
+                oldPassword: $request->validated('old_password'),
+                newPassword: $request->validated('new_password'),
+            );
 
-        return response()->json([], 200);
+            return response()->json([], 200);
+        } catch (InvalidOldPasswordException|UserNotFoundException $e) {
+            return response()->json([], 401);
+        }
     }
 }

@@ -9,5 +9,7 @@ use Illuminate\Support\Facades\Route;
 // })->middleware('auth:sanctum');
 
 Route::post('/account/register', [AccountController::class, 'register']);
+Route::patch('/account/password', [AccountController::class, 'changePassword'])
+    ->middleware('verify.access.token');
 Route::post('/account/authenticate', [AccountController::class, 'authenticate'])
     ->middleware('verify.service.token');

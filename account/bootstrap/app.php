@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\VerifyAccessTokenMiddleware;
 use App\Http\Middleware\VerifyServiceTokenMiddleware;
 use App\Listeners\PublishPasswordChangedListener;
 use Illuminate\Foundation\Application;
@@ -17,6 +18,7 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware) {
         $middleware->alias([
             'verify.service.token' => VerifyServiceTokenMiddleware::class,
+            'verify.access.token' => VerifyAccessTokenMiddleware::class,
         ]);
     })
     ->withEvents(discover: [
