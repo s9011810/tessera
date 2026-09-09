@@ -35,4 +35,9 @@ return [
         ],
     ],
 
+    'account' => [
+        'url' => env('ACCOUNT_SERVICE_URL', 'http://account:8000'),
+        'aud' => env('ACCOUNT_SERVICE_AUD', 'account-service'),
+    ],
+
 ];
