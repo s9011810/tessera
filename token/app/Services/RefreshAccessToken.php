@@ -26,7 +26,9 @@ class RefreshAccessToken
      *      直接回放同一個 family 目前最新一組 token；若整條 family 已無任何未撤銷 token，
      *      視為竊用
      *    - 超過寬限期 → 視為竊用，撤銷整個 family（含所有其他裝置的 token）
-     * 4. 若 token 尚未撤銷：標記為已撤銷，並簽發同一 family_id 下的新 refresh token + 新 access token
+     * 4. 若 family 存活已超過硬性上限（family cap），撤銷整個 family 並視為無效 token——
+     *    此檢查在竊用偵測之後，確保重放攻擊優先被判定為竊用，而非單純被 cap 攔截
+     * 5. 若以上皆未觸發：標記為已撤銷，並簽發同一 family_id 下的新 refresh token + 新 access token
      *
      * 已知限制：寬限期內回放時，因資料庫僅存雜湊值（不存明碼），無法真正回傳原始 refresh token
      * 字串，目前 refresh_token 回傳 null，只保證 access_token 正確換發。
@@ -34,7 +36,7 @@ class RefreshAccessToken
      * @param  string  $incomingToken  使用者傳入的 refresh token 明碼
      * @return array{access_token: string, refresh_token: string|null} 新簽發的 access token 與 refresh token
      *
-     * @throws InvalidRefreshTokenException 找不到對應的 refresh token，或 token 已過期
+     * @throws InvalidRefreshTokenException 找不到對應的 refresh token、token 已過期，或 family 已達存活上限
      * @throws TokenReuseDetectedException 偵測到已撤銷的 token 被重複使用，且超過寬限期或整條 family 已無有效 token，判定為竊用
      */
     public function refresh(string $incomingToken): array
@@ -48,12 +50,16 @@ class RefreshAccessToken
                 throw new InvalidRefreshTokenException;
             }
 
-            if ($record->expires_at->isPast()) {
+            if ($record->isExpired()) {
                 throw new InvalidRefreshTokenException;
             }
 
             if ($record->revoked) {
                 return $this->handleRevokedTokenReuse($record);
+            }
+
+            if ($record->isFamilyCapExpired()) {
+                $this->handleFamilyCapExpired($record);
             }
 
             $record->revoked = true;
@@ -155,5 +161,22 @@ class RefreshAccessToken
 
         $this->revokeEntireFamily($record->family_id);
         throw new TokenReuseDetectedException;
+    }
+
+    /**
+     * 處理已達 family cap 上限的 refresh token。
+     *
+     * family 存活超過硬性上限（14 天）時，視為整條 rotation 鏈過期，
+     * 主動撤銷整個 family（所有裝置一併登出），避免這批 token 停留在
+     * 資料庫裡呈現「未撤銷但實際上永遠會被拒絕」的曖昧狀態。
+     *
+     * @param  RefreshToken  $record  已達 family cap 上限的 refresh token 記錄
+     *
+     * @throws InvalidRefreshTokenException 一律拋出，family cap 過期沒有合法的重複使用情境
+     */
+    private function handleFamilyCapExpired(RefreshToken $record): never
+    {
+        $this->revokeEntireFamily($record->family_id);
+        throw new InvalidRefreshTokenException;
     }
 }

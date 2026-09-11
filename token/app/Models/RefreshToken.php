@@ -34,4 +34,9 @@ class RefreshToken extends Model
     {
         return $query->where('family_id', $familyId);
     }
+
+    public function isExpired(): bool
+    {
+        return $this->expires_at->isPast();
+    }
 }
