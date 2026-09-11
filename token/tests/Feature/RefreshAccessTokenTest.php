@@ -54,12 +54,14 @@ class RefreshAccessTokenTest extends TestCase
         $rawToken = 'valid-raw-token';
         $familyId = (string) Str::uuid();
 
-        RefreshToken::create([
+        $record = RefreshToken::create([
             'user_id' => 1,
             'token_hash' => hash('sha256', $rawToken),
             'family_id' => $familyId,
             'expires_at' => now()->addDays(7),
         ]);
+        $record->family_created_at = now();
+        $record->save();
 
         $service = app(RefreshAccessToken::class);
 

@@ -17,7 +17,13 @@ class RefreshToken extends Model
         'revoked' => 'boolean',
         'revoked_at' => 'datetime',
         'expires_at' => 'datetime',
+        'family_created_at' => 'datetime',
     ];
+
+    public function isFamilyCapExpired(): bool
+    {
+        return $this->family_created_at->addDays(14)->isPast();
+    }
 
     public function scopeByTokenHash($query, string $tokenHash)
     {

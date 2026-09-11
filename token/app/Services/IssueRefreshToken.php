@@ -3,6 +3,8 @@
 namespace App\Services;
 
 use App\Models\RefreshToken;
+use Carbon\Carbon;
+use Carbon\CarbonInterface;
 use Illuminate\Support\Str;
 
 class IssueRefreshToken
@@ -10,28 +12,44 @@ class IssueRefreshToken
     public function __construct(private readonly RefreshTokenHasher $hasher) {}
 
     /**
-     * 產生並儲存一組新的 refresh token（雜湊值），回傳明碼與 family_id。
+     * 首次登入：發出全新 refresh token，並建立一條新的 rotation 鏈（family）。
      *
-     * 若未傳入 family_id，視為首次登入，產生一個新的 family_id 作為
-     * rotation 鏈的識別碼；若傳入既有 family_id（換發時使用），沿用
-     * 同一條鏈，不重新產生。
-     *
-     * @param int $userId 使用者 ID
-     * @param string|null $familyId 既有的 rotation 鏈識別碼；null 代表首次登入，會自動產生新的
-     *
-     * @return array{raw_token: string, family_id: string} 明碼 raw token 與所屬的 family_id
+     * @return array{raw_token: string, family_id: string}
      */
-    public function issue(int $userId, ?string $familyId = null): array
+    public function issueForNewFamily(int $userId): array
     {
-        $familyId = $familyId ?? (string) Str::uuid();
+        return $this->createToken($userId, (string) Str::uuid(), now());
+    }
+
+    /**
+     * Rotation 換發：延續既有 family，原封不動繼承 family_created_at。
+     *
+     * @param  int  $userId  使用者 ID
+     * @param  string  $familyId  既有的 rotation 鏈識別碼
+     * @param  Carbon  $familyCreatedAt  既有 family 的建立時間
+     * @return array{raw_token: string, family_id: string}
+     */
+    public function issueForRotation(int $userId, string $familyId, CarbonInterface $familyCreatedAt): array
+    {
+        return $this->createToken($userId, $familyId, $familyCreatedAt);
+    }
+
+    /**
+     * 共用的建立邏輯，不對外公開。
+     */
+    private function createToken(int $userId, string $familyId, CarbonInterface $familyCreatedAt): array
+    {
         $rawToken = bin2hex(random_bytes(32));
 
-        RefreshToken::create([
+        $token = RefreshToken::create([
             'user_id' => $userId,
             'token_hash' => $this->hasher->hash($rawToken),
             'family_id' => $familyId,
             'expires_at' => now()->addDays(config('refresh_token.expires_in_days')),
         ]);
+
+        $token->family_created_at = $familyCreatedAt;
+        $token->save();
 
         return [
             'raw_token' => $rawToken,

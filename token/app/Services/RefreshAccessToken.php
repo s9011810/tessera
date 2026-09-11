@@ -53,19 +53,14 @@ class RefreshAccessToken
             }
 
             if ($record->revoked) {
-                if ($this->isWithinGracePeriod($record)) {
-                    return $this->replayLatestTokenInFamily($record->family_id, $record->user_id);
-                }
-
-                $this->revokeEntireFamily($record->family_id);
-                throw new TokenReuseDetectedException;
+                return $this->handleRevokedTokenReuse($record);
             }
 
             $record->revoked = true;
             $record->revoked_at = now();
             $record->save();
 
-            $issued = $this->issueRefreshToken->issue($record->user_id, $record->family_id);
+            $issued = $this->issueRefreshToken->issueForRotation($record->user_id, $record->family_id, $record->family_created_at);
             $accessToken = $this->issueAccessToken->issue($record->user_id);
 
             return [
@@ -138,5 +133,27 @@ class RefreshAccessToken
             'access_token' => $this->issueAccessToken->issue($userId),
             'refresh_token' => null,
         ];
+    }
+
+    /**
+     * 處理已撤銷 refresh token 被重複使用的情境。
+     *
+     * 在寬限期內視為合法的重複請求（例如前端併發呼叫），回放同一 family
+     * 目前最新一組有效 token；超過寬限期則視為竊用，撤銷整個 family
+     * 並拋出例外。
+     *
+     * @param  RefreshToken  $record  已撤銷的 refresh token 記錄
+     * @return array{access_token: string, refresh_token: null} 寬限期內回放時的新 access token
+     *
+     * @throws TokenReuseDetectedException 超過寬限期，或整條 family 已無有效 token，判定為竊用
+     */
+    private function handleRevokedTokenReuse(RefreshToken $record): array
+    {
+        if ($this->isWithinGracePeriod($record)) {
+            return $this->replayLatestTokenInFamily($record->family_id, $record->user_id);
+        }
+
+        $this->revokeEntireFamily($record->family_id);
+        throw new TokenReuseDetectedException;
     }
 }

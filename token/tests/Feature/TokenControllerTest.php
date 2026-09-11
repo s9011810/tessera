@@ -2,7 +2,6 @@
 
 namespace Tests\Feature;
 
-use App\Models\RefreshToken;
 use App\Services\IssueRefreshToken;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -13,7 +12,7 @@ class TokenControllerTest extends TestCase
 
     public function test_refresh_with_valid_token_returns_200(): void
     {
-        $issued = app(IssueRefreshToken::class)->issue(1);
+        $issued = app(IssueRefreshToken::class)->issueForNewFamily(1);
 
         $response = $this->postJson('/api/token/refresh', [
             'refresh_token' => $issued['raw_token'],
