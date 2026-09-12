@@ -2,3 +2,6 @@
 .idea/
 .mcp.json
 /storage/keys/
+.claude/history/
+.claude/hooks/save_history.py
+.claude/settings.local.json
