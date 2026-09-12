@@ -2,7 +2,6 @@
 
 use App\Http\Middleware\VerifyAccessTokenMiddleware;
 use App\Http\Middleware\VerifyServiceTokenMiddleware;
-use App\Listeners\PublishPasswordChangedListener;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;

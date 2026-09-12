@@ -181,7 +181,7 @@ class AuthenticateAccount
         if ($user === null) {
             $this->incrementIpAttemptCounter($ipAddress);
 
-            Hash::check('dummy', '$2y$' . config('security.bcrypt_cost') . '$' . str_repeat('a', 53));
+            Hash::check('dummy', '$2y$'.config('security.bcrypt_cost').'$'.str_repeat('a', 53));
 
             $this->recorder->recordFailure($account, $ipAddress, LoginFailureReason::AccountNotFound);
             throw new AuthenticationFailedException;
@@ -234,8 +234,6 @@ class AuthenticateAccount
      * 將帳號鎖定至指定時長後解除，並寫入 DB 使鎖定狀態可跨 Redis 重啟存活
      *
      * @param  User  $user  已達失敗次數上限的使用者
-     *
-     * @return void
      */
     private function lockAccount(User $user): void
     {

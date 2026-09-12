@@ -4,6 +4,7 @@ namespace App\Services;
 
 use Firebase\JWT\JWK;
 use Firebase\JWT\JWT;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 
 class JwtVerifier
@@ -11,8 +12,7 @@ class JwtVerifier
     /**
      * 驗證來自 token 服務簽發的 JWT，並回傳解碼後的 payload。
      *
-     * @param string $token 待驗證的 JWT 字串
-     *
+     * @param  string  $token  待驗證的 JWT 字串
      * @return stdClass 解碼後的 JWT payload 物件
      */
     public function verify(string $token): object
@@ -30,7 +30,7 @@ class JwtVerifier
      *
      * @return array JWKS 內容，格式為 {"keys": [...]}
      *
-     * @throws \Illuminate\Http\Client\ConnectionException token 服務無法連線
+     * @throws ConnectionException token 服務無法連線
      * @throws \RuntimeException token 服務回傳的內容不是合法陣列
      */
     private function fetchJwks(): array
@@ -39,7 +39,7 @@ class JwtVerifier
 
         $jwks = $response->json();
 
-        if (!is_array($jwks)) {
+        if (! is_array($jwks)) {
             throw new \RuntimeException('Invalid JWKS response from token service');
         }
 

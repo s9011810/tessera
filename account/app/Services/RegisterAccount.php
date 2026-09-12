@@ -75,7 +75,6 @@ readonly class RegisterAccount
      * 遞增來源 IP 的註冊嘗試計數，並在超過門檻時記錄可疑流量警告（不阻擋請求）
      *
      * @param  string  $ipAddress  來源 IP
-     * @return void
      */
     private function recordRegistrationAttempt(string $ipAddress): void
     {

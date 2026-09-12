@@ -12,9 +12,7 @@ class PublishPasswordChangedListener
     /**
      * 監聽 PasswordChanged 事件，委派給 PasswordChangedPublisher 執行實際發布。
      *
-     * @param PasswordChanged $event 密碼變更事件，攜帶被變更密碼的使用者 ID
-     *
-     * @return void
+     * @param  PasswordChanged  $event  密碼變更事件，攜帶被變更密碼的使用者 ID
      */
     public function handle(PasswordChanged $event): void
     {

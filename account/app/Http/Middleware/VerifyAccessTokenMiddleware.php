@@ -16,11 +16,6 @@ class VerifyAccessTokenMiddleware
      *
      * 只驗證簽章與效期，不檢查 aud（access token 不含此欄位，
      * 與 Service JWT 的驗證範圍不同）。
-     *
-     * @param Request $request
-     * @param Closure $next
-     *
-     * @return Response
      */
     public function handle(Request $request, Closure $next): Response
     {

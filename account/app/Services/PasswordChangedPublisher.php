@@ -17,9 +17,7 @@ class PasswordChangedPublisher
      * 失敗時記錄完整的結構化 log，包含 user_id 與觸發時間，供事後人工排查
      * 並補發此事件。這是已知限制：目前沒有自動重試佇列，仰賴人工介入。
      *
-     * @param int $userId 密碼被變更的使用者 ID
-     *
-     * @return void
+     * @param  int  $userId  密碼被變更的使用者 ID
      */
     public function publish(int $userId): void
     {
@@ -68,12 +66,10 @@ class PasswordChangedPublisher
     /**
      * 記錄事件發布失敗的完整資訊，供事後人工排查並手動補發此事件。
      *
-     * @param int $userId 密碼被變更的使用者 ID
-     * @param string $occurredAt 事件原本應該發生的時間（ISO8601）
-     * @param string $reason 失敗類型，用於區分逾時 vs 連線/發布錯誤
-     * @param string $exceptionMessage 原始例外訊息
-     *
-     * @return void
+     * @param  int  $userId  密碼被變更的使用者 ID
+     * @param  string  $occurredAt  事件原本應該發生的時間（ISO8601）
+     * @param  string  $reason  失敗類型，用於區分逾時 vs 連線/發布錯誤
+     * @param  string  $exceptionMessage  原始例外訊息
      */
     private function logPublishFailure(int $userId, string $occurredAt, string $reason, string $exceptionMessage): void
     {

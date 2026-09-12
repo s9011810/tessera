@@ -15,11 +15,9 @@ class ChangePassword
      * 密碼寫入完成後觸發事件，交由 Listener 非同步通知 token 服務撤銷
      * 該使用者所有 refresh token（全裝置登出）。
      *
-     * @param int $userId 要變更密碼的使用者 ID
-     * @param string $oldPassword 使用者輸入的舊密碼，用於身分確認
-     * @param string $newPassword 要設定的新密碼
-     *
-     * @return void
+     * @param  int  $userId  要變更密碼的使用者 ID
+     * @param  string  $oldPassword  使用者輸入的舊密碼，用於身分確認
+     * @param  string  $newPassword  要設定的新密碼
      *
      * @throws UserNotFoundException 找不到對應的使用者
      * @throws InvalidOldPasswordException 舊密碼比對錯誤
