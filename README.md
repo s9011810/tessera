@@ -175,10 +175,16 @@ JWT payload 是公開可讀的（base64url 編碼，不是加密），任何額�
 
 ### Refresh token rotation 與竊用偵測
 
-每次換發，舊 token 立即標記撤銷、簽發新 token，同一條 `family_id`（rotation 鏈）沿用。若已撤銷的 token 被重複使用：
+每次換發，舊 token 立即標記撤銷、簽發新 token，同一條 `family_id`（rotation 鏈）沿用；`family_created_at` 在 family 建立時固定下來，rotation 換發時原封不動繼承，不會因為換發而重置。
+
+Refresh token 本身採**滑動過期**（`expires_at`，每次換發重新計算），但整條 family 另有**硬性上限 14 天**（`isFamilyCapExpired()`，以 `family_created_at` 起算）——避免使用者只要持續操作就能無限期不必重新登入。`refresh()` 的 guard clause 順序刻意設計為 `expires_at` 過期 → `revoked`（竊用偵測）→ family cap，確保重放攻擊優先被判定為竊用，而不是被 cap 檢查提前攔截、掩蓋掉真正的攻擊訊號。
+
+若已撤銷的 token 被重複使用：
 
 - **在寬限期內**（預設 10 秒，容忍前端併發請求）：檢查同一 family 是否還有未撤銷 token，有則視為合法重複請求；沒有則視為竊用
 - **超過寬限期**：直接判定竊用，撤銷整條 family（所有裝置一併登出）
+
+Family cap 觸發時同樣會撤銷整條 family，但視為單純過期（`InvalidRefreshTokenException`），刻意不與竊用偵測共用 `TokenReuseDetectedException`。
 
 ### `$fillable` 排除 `revoked`/`revoked_at`
 
@@ -194,13 +200,32 @@ JWT payload 是公開可讀的（base64url 編碼，不是加密），任何額�
 
 ---
 
+## 開發進度
+
+依循內部規劃的「[三週 Speed Run 計劃表](https://app.notion.com/p/Speed-Run-3d6bf4cb94f781feaae7f59a4858c838)」（Notion，私人筆記）推進，原則是先把已定案的設計釘死成可測試的程式碼，再擴張範圍到新服務，避免同時攤開太多面向變成到處半成品。
+
+**Week 1 — 待決事項收尾（`account` + `token` 現有兩個服務內部）**
+
+- ✅ Day 1-2：refresh token「滑動 7 天 + family cap 14 天」——見上方「[Refresh token rotation 與竊用偵測](#refresh-token-rotation-與竊用偵測)」
+- ⬜ Day 3-4：`token` 服務新增登入端點（首次登入觸發 `family_id` 產生，呼叫 `account` 服務 `/api/account/authenticate`）
+- ⬜ Day 5：`travelTo()` 測試涵蓋滑動過期、cap 過期、換發成功延展三種情境
+- ⬜ Day 6-7：「撤銷其他裝置但保留當前」——`ChangePassword` 事件 payload 加上當前 refresh token 識別碼，`token` 服務 listener 依此排除
+- ⬜ Day 8：過期資料清理排程（scheduled command）
+- ⬜ Day 9：緩衝日
+
+**Week 2 — 參數調校 + 邊界情境測試**：bcrypt cost 實測、IP 維度速率限制門檻（50 次/小時）、rotation 邊界情境測試、補 PHPDoc。
+
+**Week 3 — 視前兩週進度二選一**：啟動 `resource` 服務最小版（公鑰驗簽 middleware），或收斂 Week 1-2 未完成項目並走一次完整登入流程的手動端到端測試。
+
+---
+
 ## 已知限制
 
 1. **PasswordChanged 事件可能遺失**：若 RabbitMQ publisher confirm 逾時或連線失敗，事件可能未真正送達，目前僅記錄 log 供人工排查與手動補發，未實作自動重試佇列。
 2. **私鑰/公鑰檔案讀取失敗未防護**：`JwtSigner`/`JwtKeyIdGenerator` 的 `file_get_contents()` 若失敗會回傳 `false`，目前未檢查，可能導致難以追蹤的錯誤。
 3. **金鑰輪替未實作**：目前只有一把固定金鑰對，JWKS 端點的公鑰快取策略（若之後加入快取）需搭配輪替機制才能避免驗證到已作廢金鑰簽發的偽造 token。
 4. **RabbitMQ 連線缺少 heartbeat 設定**：長時間閒置的連線可能因缺少 heartbeat 而被中介設備斷開。
-5. **核心業務邏輯測試覆蓋不完整**：`RefreshAccessToken`、`AuthenticateAccount`、`RegisterAccount`、`ChangePassword` 已有部分測試，但 `ConsumePasswordChangedCommand`/`RevokeService` 的 consumer 迴圈與 DLQ 轉發邏輯目前僅手動驗證，尚無自動化整合測試（依賴真實 RabbitMQ 連線，測試策略待決定）。
+5. **核心業務邏輯測試覆蓋不完整**：`RefreshAccessToken`、`AuthenticateAccount`、`RegisterAccount`、`ChangePassword` 已有部分測試，但 `ConsumePasswordChangedCommand`/`RevokeService` 的 consumer 迴圈與 DLQ 轉發邏輯目前僅手動驗證，尚無自動化整合測試（依賴真實 RabbitMQ 連線，測試策略待決定）。滑動過期與 family cap（14 天）的邊界情境（`travelTo()` 模擬時間推進）也尚未補上專屬測試。
 6. **舊版本 queue 升級無遷移腳本**：`ConsumePasswordChangedCommand` 若變更 queue 的 `arguments`（如本次新增 quorum queue 設定），RabbitMQ 要求同名 queue 的宣告參數必須完全一致，否則會拋出 `406 PRECONDITION_FAILED` 導致 consumer 崩潰。目前透過更換 queue 名稱處理，尚無自動化遷移流程。
 
 ---
