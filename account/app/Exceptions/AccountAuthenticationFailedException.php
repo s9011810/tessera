@@ -4,7 +4,7 @@ namespace App\Exceptions;
 
 use Exception;
 
-class TooManyAttemptsException extends Exception
+class AccountAuthenticationFailedException extends Exception
 {
     //
 }
