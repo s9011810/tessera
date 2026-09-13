@@ -2,7 +2,7 @@
 
 namespace App\Services;
 
-use App\Exceptions\InvalidServiceTokenException;
+use App\Exceptions\AccountServiceUnavailableException;
 
 class VerifyServiceToken
 {
@@ -16,17 +16,17 @@ class VerifyServiceToken
      *
      * @param  string  $serviceToken  待驗證的 Service JWT
      *
-     * @throws InvalidServiceTokenException sub 非合法服務身份，或 aud 不是本服務
+     * @throws AccountServiceUnavailableException sub 非合法服務身份，或 aud 不是本服務
      */
     public function verify(string $serviceToken): void
     {
         $decoded = $this->verifier->verify($serviceToken);
 
         if (! $this->isSubLegalService($decoded->sub)) {
-            throw new InvalidServiceTokenException;
+            throw new AccountServiceUnavailableException;
         }
         if (! $this->isAudForSelf($decoded->aud)) {
-            throw new InvalidServiceTokenException;
+            throw new AccountServiceUnavailableException;
         }
     }
 

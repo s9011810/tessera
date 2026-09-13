@@ -3,10 +3,10 @@
 namespace App\Http\Controllers;
 
 use App\Exceptions\AccountAlreadyExistsException;
+use App\Exceptions\AccountAuthenticationFailedException;
 use App\Exceptions\AccountLockedException;
-use App\Exceptions\AuthenticationFailedException;
 use App\Exceptions\InvalidOldPasswordException;
-use App\Exceptions\TooManyAttemptsException;
+use App\Exceptions\TooManyLoginAttemptsException;
 use App\Exceptions\UserNotFoundException;
 use App\Http\Requests\AuthenticateAccountRequest;
 use App\Http\Requests\ChangePasswordRequest;
@@ -62,9 +62,9 @@ class AccountController extends Controller
             );
 
             return response()->json(['user_id' => $userId], 200);
-        } catch (AuthenticationFailedException|AccountLockedException $e) {
+        } catch (AccountAuthenticationFailedException|AccountLockedException $e) {
             return response()->json([], 401);
-        } catch (TooManyAttemptsException $e) {
+        } catch (TooManyLoginAttemptsException $e) {
             return response()->json([], 429);
         }
     }

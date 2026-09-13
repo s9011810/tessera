@@ -3,9 +3,9 @@
 namespace App\Services;
 
 use App\Enums\LoginFailureReason;
+use App\Exceptions\AccountAuthenticationFailedException;
 use App\Exceptions\AccountLockedException;
-use App\Exceptions\AuthenticationFailedException;
-use App\Exceptions\TooManyAttemptsException;
+use App\Exceptions\TooManyLoginAttemptsException;
 use App\Models\User;
 use App\Support\LoginEventRecorder;
 use App\Support\WindowedCounter;
@@ -32,9 +32,9 @@ class AuthenticateAccount
      * @param  string  $ipAddress  用於速率限制判斷與失敗記錄的來源 IP
      * @return int 認證成功的使用者 ID（users.id）
      *
-     * @throws TooManyAttemptsException 短時間內嘗試次數過多，觸發 rate limit
+     * @throws TooManyLoginAttemptsException 短時間內嘗試次數過多，觸發 rate limit
      * @throws AccountLockedException 帳號已被鎖定
-     * @throws AuthenticationFailedException 帳號或密碼錯誤
+     * @throws AccountAuthenticationFailedException 帳號或密碼錯誤
      * @throws \Throwable 其他未預期的例外，記錄後原樣往外拋
      */
     public function authenticate(string $account, string $password, string $ipAddress): int
@@ -51,8 +51,8 @@ class AuthenticateAccount
                 return $user->id;
             }
 
-            throw new AuthenticationFailedException;
-        } catch (AuthenticationFailedException|AccountLockedException|TooManyAttemptsException $e) {
+            throw new AccountAuthenticationFailedException;
+        } catch (AccountAuthenticationFailedException|AccountLockedException|TooManyLoginAttemptsException $e) {
             // 業務邏輯例外直接往外拋，不記錄為 unexpected error
             throw $e;
         } catch (\Throwable $e) {
@@ -72,7 +72,7 @@ class AuthenticateAccount
      * @param  string  $account  使用者輸入帳號
      * @param  string  $ipAddress  來源 IP
      *
-     * @throws TooManyAttemptsException 帳號或 IP 任一達到嘗試次數上限
+     * @throws TooManyLoginAttemptsException 帳號或 IP 任一達到嘗試次數上限
      */
     private function assertNotRateLimited(string $account, string $ipAddress): void
     {
@@ -106,7 +106,7 @@ class AuthenticateAccount
      * @param  string  $account  使用者輸入帳號
      * @param  string  $ipAddress  用於失敗記錄的來源 IP
      *
-     * @throws TooManyAttemptsException 帳號嘗試次數達上限
+     * @throws TooManyLoginAttemptsException 帳號嘗試次數達上限
      */
     private function assertAccountNotRateLimitedByLogin(string $account, string $ipAddress): void
     {
@@ -114,7 +114,7 @@ class AuthenticateAccount
 
         if ($accountCount >= config('security.login_rate_limit.account_attempt_limit')) {
             $this->recorder->recordFailure($account, $ipAddress, LoginFailureReason::RateLimitedAccount);
-            throw new TooManyAttemptsException;
+            throw new TooManyLoginAttemptsException;
         }
     }
 
@@ -124,14 +124,14 @@ class AuthenticateAccount
      * @param  string  $account  用於失敗記錄的使用者帳號
      * @param  string  $ipAddress  來源 IP
      *
-     * @throws TooManyAttemptsException IP 嘗試次數達上限
+     * @throws TooManyLoginAttemptsException IP 嘗試次數達上限
      */
     private function assertIpNotRateLimitedByLogin(string $account, string $ipAddress): void
     {
         $ipCount = $this->counter->count($this->ipRateLimitKey($ipAddress));
         if ($ipCount >= config('security.login_rate_limit.ip_attempt_limit')) {
             $this->recorder->recordFailure($account, $ipAddress, LoginFailureReason::RateLimitedIp);
-            throw new TooManyAttemptsException;
+            throw new TooManyLoginAttemptsException;
         }
     }
 
@@ -172,7 +172,7 @@ class AuthenticateAccount
      * @param  string  $account  使用者輸入帳號
      * @param  string  $ipAddress  用於失敗記錄與速率限制計數的來源 IP
      *
-     * @throws AuthenticationFailedException 帳號不存在
+     * @throws AccountAuthenticationFailedException 帳號不存在
      */
     private function checkAccountAlive(string $account, string $ipAddress): User
     {
@@ -184,7 +184,7 @@ class AuthenticateAccount
             Hash::check('dummy', '$2y$'.config('security.bcrypt_cost').'$'.str_repeat('a', 53));
 
             $this->recorder->recordFailure($account, $ipAddress, LoginFailureReason::AccountNotFound);
-            throw new AuthenticationFailedException;
+            throw new AccountAuthenticationFailedException;
         }
 
         return $user;

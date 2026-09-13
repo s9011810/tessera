@@ -2,7 +2,7 @@
 
 namespace App\Http\Middleware;
 
-use App\Exceptions\InvalidServiceTokenException;
+use App\Exceptions\AccountServiceUnavailableException;
 use App\Services\VerifyServiceToken;
 use Closure;
 use Illuminate\Http\Request;
@@ -21,7 +21,7 @@ class VerifyServiceTokenMiddleware
 
         try {
             $this->verifyServiceToken->verify($token);
-        } catch (InvalidServiceTokenException $e) {
+        } catch (AccountServiceUnavailableException $e) {
             return response()->json([], 401);
         }
 
