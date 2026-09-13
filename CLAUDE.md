@@ -22,8 +22,10 @@ Each service has its own `composer.json`, `.env`, and Docker setup; treat them a
 ## Environment Constraints
 
 - PHP, Composer, Pint and PHPUnit run **only inside Docker**, via the `account` or `token` Compose service depending which app you're touching: e.g. `docker compose exec account vendor/bin/pint`, `docker compose exec token php artisan test`. Never invoke `php`/`pint`/`phpunit` directly on the host — there is no host PHP binary, and hand-applying formatting instead of running Pint will fight the project's Pint config.
-- Commits are GPG-signed and pinentry has no TTY in this environment: do **not** run `git commit` yourself. Instead, stage the files and give the user the exact `git commit -m '...'` command to run locally.
+- Commits are GPG-signed and pinentry has no TTY in this environment: do **not** run `git commit` yourself. Instead, stage the files and give the user the exact `git commit -m '...'` command to run locally. For a multi-line message, never hand over a heredoc or an inline `-m` with embedded newlines — write the message to a temp file (e.g. `/tmp/msgN.txt`) and give the user `git commit -F /tmp/msgN.txt` instead.
 - Never run `git reset --soft HEAD^` or other history-rewriting commands without first showing `git log --oneline -5` and getting explicit confirmation — an unconfirmed reset previously unwound a real commit and had to be recovered via reflog.
+- Before staging anything for a commit or a commit split, show `git status --short` and propose a numbered plan mapping every changed file to a specific commit and message; wait for approval before running any `git add`.
+- Never stage `.pem`, `.key`, `.env`, `id_rsa`, or other credential-looking files — flag them to the user and add them to `.gitignore` instead.
 
 ## Commit Message Convention
 
