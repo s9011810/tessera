@@ -13,12 +13,16 @@ return new class extends Migration
     {
         Schema::table('users', function (Blueprint $table) {
             if (! Schema::hasColumn('users', 'account')) {
-                $table->string('account', 64)
-                    ->charset('ascii')
-                    ->collation('ascii_bin')
+                $account = $table->string('account', 64)
                     ->unique()
                     ->comment('使用者帳號')
                     ->after('id');
+
+                // ascii/ascii_bin 是 MySQL 專屬語法，SQLite（測試環境）不支援，
+                // 只在 MySQL 連線下套用，避免測試 migrate 時因不支援的 collation 失敗
+                if (Schema::getConnection()->getDriverName() === 'mysql') {
+                    $account->charset('ascii')->collation('ascii_bin');
+                }
             }
             if (! Schema::hasColumn('users', 'password_hash')) {
                 $table->string('password_hash', 255)
