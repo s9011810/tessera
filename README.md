@@ -207,7 +207,7 @@ Family cap 觸發時同樣會撤銷整條 family，但視為單純過期（`Inva
 **Week 1 — 待決事項收尾（`account` + `token` 現有兩個服務內部）**
 
 - ✅ Day 1-2：refresh token「滑動 7 天 + family cap 14 天」——見上方「[Refresh token rotation 與竊用偵測](#refresh-token-rotation-與竊用偵測)」
-- ⬜ Day 3-4：`token` 服務新增登入端點（首次登入觸發 `family_id` 產生，呼叫 `account` 服務 `/api/account/authenticate`）
+- ✅ Day 3-4：`token` 服務新增登入端點（`POST /token`，以 Service JWT 呼叫 `account` 服務 `/api/account/authenticate`，成功後透過 `issueForNewFamily()` 產生新的 `family_id`）——見上方「[登入（透過 token 服務）](#登入透過-token-服務)」
 - ⬜ Day 5：`travelTo()` 測試涵蓋滑動過期、cap 過期、換發成功延展三種情境
 - ⬜ Day 6-7：「撤銷其他裝置但保留當前」——`ChangePassword` 事件 payload 加上當前 refresh token 識別碼，`token` 服務 listener 依此排除
 - ⬜ Day 8：過期資料清理排程（scheduled command）
