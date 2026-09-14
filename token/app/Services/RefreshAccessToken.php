@@ -30,6 +30,11 @@ class RefreshAccessToken
      *    此檢查在竊用偵測之後，確保重放攻擊優先被判定為竊用，而非單純被 cap 攔截
      * 5. 若以上皆未觸發：標記為已撤銷，並簽發同一 family_id 下的新 refresh token + 新 access token
      *
+     * 上述所有分支都在同一個 DB::transaction() 內完成（含 lockForUpdate 與任何 revokeEntireFamily()
+     * 撤銷），但分支內部一律不 throw——只回傳一個 outcome 陣列。真正的例外由本方法在 transaction
+     * 提交之後才拋出，避免 Laravel 在 closure 內捕捉到例外時自動 rollback，把 revokeEntireFamily()
+     * 剛做的撤銷也一併撤銷掉。
+     *
      * 已知限制：寬限期內回放時，因資料庫僅存雜湊值（不存明碼），無法真正回傳原始 refresh token
      * 字串，目前 refresh_token 回傳 null，只保證 access_token 正確換發。
      *
@@ -43,15 +48,11 @@ class RefreshAccessToken
     {
         $tokenHash = $this->refreshTokenHasher->hash($incomingToken);
 
-        return DB::transaction(function () use ($tokenHash) {
+        $outcome = DB::transaction(function () use ($tokenHash) {
             $record = RefreshToken::byTokenHash($tokenHash)->lockForUpdate()->first();
 
-            if ($record === null) {
-                throw new InvalidRefreshTokenException;
-            }
-
-            if ($record->isExpired()) {
-                throw new InvalidRefreshTokenException;
+            if ($record === null || $record->isExpired()) {
+                return $this->invalidOutcome();
             }
 
             if ($record->revoked) {
@@ -59,7 +60,9 @@ class RefreshAccessToken
             }
 
             if ($record->isFamilyCapExpired()) {
-                $this->handleFamilyCapExpired($record);
+                $this->revokeEntireFamily($record->family_id);
+
+                return $this->invalidOutcome();
             }
 
             $record->revoked = true;
@@ -70,10 +73,20 @@ class RefreshAccessToken
             $accessToken = $this->issueAccessToken->issue($record->user_id);
 
             return [
+                'exception' => null,
                 'access_token' => $accessToken,
                 'refresh_token' => $issued['raw_token'],
             ];
         });
+
+        if ($outcome['exception'] !== null) {
+            throw new $outcome['exception'];
+        }
+
+        return [
+            'access_token' => $outcome['access_token'],
+            'refresh_token' => $outcome['refresh_token'],
+        ];
     }
 
     /**
@@ -95,17 +108,30 @@ class RefreshAccessToken
     }
 
     /**
-     * 撤銷整個 family 底下所有 refresh token（竊用偵測觸發後的全鏈撤銷）。
+     * 撤銷整個 family 底下所有 refresh token（竊用偵測或 family cap 過期觸發後的全鏈撤銷）。
      *
      * 使用 Query Builder 的批次 update()，不經過單一 Model 實例的 Mass Assignment，
      * 因此不受 $fillable 限制，revoked/revoked_at 這兩個被排除在 $fillable 外的欄位
      * 在這裡可以正常寫入。
+     *
+     * 呼叫端必須確保呼叫後不在同一個 DB::transaction() closure 內 throw，否則這次
+     * UPDATE 會被 Laravel 的自動 rollback 撤銷。
      *
      * @param  string  $familyId  要撤銷的 rotation 鏈識別碼
      */
     private function revokeEntireFamily(string $familyId): void
     {
         RefreshToken::byFamilyId($familyId)->update(['revoked' => true, 'revoked_at' => now()]);
+    }
+
+    /**
+     * 產生代表「找不到有效 token / token 已過期或已達 family cap」的 outcome。
+     *
+     * @return array{exception: class-string<InvalidRefreshTokenException>}
+     */
+    private function invalidOutcome(): array
+    {
+        return ['exception' => InvalidRefreshTokenException::class];
     }
 
     /**
@@ -120,9 +146,7 @@ class RefreshAccessToken
      *
      * @param  string  $familyId  rotation 鏈識別碼
      * @param  int  $userId  對應的使用者 ID
-     * @return array{access_token: string, refresh_token: null}
-     *
-     * @throws TokenReuseDetectedException family 已無任何未撤銷的 token，判定為竊用
+     * @return array{exception: null, access_token: string, refresh_token: null}|array{exception: class-string<TokenReuseDetectedException>}
      */
     private function replayLatestTokenInFamily(string $familyId, int $userId): array
     {
@@ -132,10 +156,11 @@ class RefreshAccessToken
             ->first();
 
         if ($latest === null) {
-            throw new TokenReuseDetectedException;
+            return ['exception' => TokenReuseDetectedException::class];
         }
 
         return [
+            'exception' => null,
             'access_token' => $this->issueAccessToken->issue($userId),
             'refresh_token' => null,
         ];
@@ -146,12 +171,10 @@ class RefreshAccessToken
      *
      * 在寬限期內視為合法的重複請求（例如前端併發呼叫），回放同一 family
      * 目前最新一組有效 token；超過寬限期則視為竊用，撤銷整個 family
-     * 並拋出例外。
+     * 並回傳代表 TokenReuseDetectedException 的 outcome。
      *
      * @param  RefreshToken  $record  已撤銷的 refresh token 記錄
-     * @return array{access_token: string, refresh_token: null} 寬限期內回放時的新 access token
-     *
-     * @throws TokenReuseDetectedException 超過寬限期，或整條 family 已無有效 token，判定為竊用
+     * @return array{exception: null, access_token: string, refresh_token: null}|array{exception: class-string<TokenReuseDetectedException>}
      */
     private function handleRevokedTokenReuse(RefreshToken $record): array
     {
@@ -160,23 +183,7 @@ class RefreshAccessToken
         }
 
         $this->revokeEntireFamily($record->family_id);
-        throw new TokenReuseDetectedException;
-    }
 
-    /**
-     * 處理已達 family cap 上限的 refresh token。
-     *
-     * family 存活超過硬性上限（14 天）時，視為整條 rotation 鏈過期，
-     * 主動撤銷整個 family（所有裝置一併登出），避免這批 token 停留在
-     * 資料庫裡呈現「未撤銷但實際上永遠會被拒絕」的曖昧狀態。
-     *
-     * @param  RefreshToken  $record  已達 family cap 上限的 refresh token 記錄
-     *
-     * @throws InvalidRefreshTokenException 一律拋出，family cap 過期沒有合法的重複使用情境
-     */
-    private function handleFamilyCapExpired(RefreshToken $record): never
-    {
-        $this->revokeEntireFamily($record->family_id);
-        throw new InvalidRefreshTokenException;
+        return ['exception' => TokenReuseDetectedException::class];
     }
 }

@@ -160,14 +160,17 @@ class RefreshAccessTokenTest extends TestCase
 
         $service = app(RefreshAccessToken::class);
 
-        $this->expectException(TokenReuseDetectedException::class);
+        try {
+            $service->refresh($rawTokenA);
 
-        $service->refresh($rawTokenA);
+            $this->fail('Expected TokenReuseDetectedException to be thrown, but refresh() succeeded');
 
-        $this->assertDatabaseMissing('refresh_tokens', [
-            'family_id' => $familyId,
-            'revoked' => false,
-        ]);
+        } catch (TokenReuseDetectedException $e) {
+            $this->assertDatabaseMissing('refresh_tokens', [
+                'family_id' => $familyId,
+                'revoked' => false,
+            ]);
+        }
     }
 
     public function test_grace_period_boundary_value_is_still_within_grace(): void
@@ -201,5 +204,38 @@ class RefreshAccessTokenTest extends TestCase
         $result = $service->refresh($rawTokenA);
 
         $this->assertArrayHasKey('access_token', $result);
+    }
+
+    public function test_family_cap_expired_revokes_entire_family(): void
+    {
+        $rawToken = 'cap-test-token';
+        $familyId = (string) Str::uuid();
+        $familyCreatedAt = now();
+        $capDays = config('refresh_token.family_cap_expires_in_days');
+
+        $record = RefreshToken::create([
+            'user_id' => 1,
+            'token_hash' => hash('sha256', $rawToken),
+            'family_id' => $familyId,
+            'expires_at' => now()->addDays($capDays + 1), // 確保 travelTo 之後這顆 token 自己還沒過期，才能真正測到 family cap 這一關
+        ]);
+        $record->family_created_at = $familyCreatedAt;
+        $record->save();
+
+        try {
+            $this->travelTo($familyCreatedAt->copy()->addDays($capDays)->addSecond());
+
+            $service = app(RefreshAccessToken::class);
+
+            $service->refresh($rawToken);
+
+            $this->fail('Expected InvalidRefreshTokenException to be thrown, but refresh() succeeded');
+
+        } catch (InvalidRefreshTokenException $e) {
+            $this->assertDatabaseMissing('refresh_tokens', [
+                'family_id' => $familyId,
+                'revoked' => false,
+            ]);
+        }
     }
 }
