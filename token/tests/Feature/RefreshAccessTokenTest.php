@@ -238,4 +238,109 @@ class RefreshAccessTokenTest extends TestCase
             ]);
         }
     }
+
+    public function test_refresh_extends_expiry_by_sliding_window(): void
+    {
+        $rawToken = 'sliding-window-token';
+        $familyId = (string) Str::uuid();
+        $expiresInDays = config('refresh_token.expires_in_days');
+
+        $record = RefreshToken::create([
+            'user_id' => 1,
+            'token_hash' => hash('sha256', $rawToken),
+            'family_id' => $familyId,
+            'expires_at' => now()->addDays($expiresInDays),
+        ]);
+        $record->family_created_at = now();
+        $record->save();
+
+        // 跳到未來幾天，模擬使用者過了一段時間才來換發（但還沒過期、也還沒達 family cap）
+        $rotationTime = now()->addDays(3);
+        $this->travelTo($rotationTime);
+
+        $service = app(RefreshAccessToken::class);
+        $service->refresh($rawToken);
+
+        $newRecord = RefreshToken::where('family_id', $familyId)
+            ->where('revoked', false)
+            ->first();
+
+        $this->assertNotNull($newRecord);
+
+        $expectedExpiry = $rotationTime->copy()->addDays($expiresInDays);
+
+        // 允許幾秒誤差，避免測試執行耗時造成的微小時間差導致誤判失敗
+        $this->assertEqualsWithDelta(
+            $expectedExpiry->timestamp,
+            $newRecord->expires_at->timestamp,
+            5,
+            'New token expiry should be rotation time + expires_in_days, not the original creation time + expires_in_days.'
+        );
+
+        // 反向驗證：新到期時間不該只是延續舊 token 原本的到期時間點
+        $this->assertNotEquals(
+            $record->expires_at->timestamp,
+            $newRecord->expires_at->timestamp
+        );
+    }
+
+    public function test_family_survives_past_original_expiry_with_repeated_rotation(): void
+    {
+        $rawToken = 'repeated-rotation-token';
+        $familyId = (string) Str::uuid();
+        $expiresInDays = config('refresh_token.expires_in_days');
+        $capDays = config('refresh_token.family_cap_expires_in_days');
+        $familyCreatedAt = now();
+
+        $record = RefreshToken::create([
+            'user_id' => 1,
+            'token_hash' => hash('sha256', $rawToken),
+            'family_id' => $familyId,
+            'expires_at' => now()->addDays($expiresInDays),
+        ]);
+        $record->family_created_at = $familyCreatedAt;
+        $record->save();
+
+        $service = app(RefreshAccessToken::class);
+        $currentRawToken = $rawToken;
+
+        // 模擬使用者每隔（expires_in_days - 1）天就換發一次，連續跳過好幾輪，
+        // 累積經過的總天數會超過單顆 token 的 expires_in_days，
+        // 但因為每次都在到期前換發，family 應該能一路存活到接近 cap 上限。
+        $rotationIntervalDays = $expiresInDays - 1;
+        $rotations = (int) ceil(($expiresInDays + 1) / $rotationIntervalDays);
+
+        $this->assertLessThan(
+            $capDays,
+            $rotations * $rotationIntervalDays,
+            'Test setup invalid: rotations would exceed family cap — adjust config or rotation math.'
+        );
+
+        for ($i = 0; $i < $rotations; $i++) {
+            $this->travelTo(now()->addDays($rotationIntervalDays));
+
+            $result = $service->refresh($currentRawToken);
+
+            $newRecord = RefreshToken::where('family_id', $familyId)
+                ->where('revoked', false)
+                ->first();
+
+            $this->assertNotNull(
+                $newRecord,
+                "Family should still be alive after rotation #{$i}, but no active token was found."
+            );
+
+            $currentRawToken = $result['refresh_token'];
+        }
+
+        // 累積經過的總天數，確認確實已經超過單顆 token 的 expires_in_days
+        $totalDaysElapsed = $familyCreatedAt->diffInDays(now());
+        $this->assertGreaterThan($expiresInDays, $totalDaysElapsed);
+
+        // family 應該仍然存活（還沒觸及 cap，因為 $rotations 刻意抓在 capDays 之前收手）
+        $this->assertDatabaseHas('refresh_tokens', [
+            'family_id' => $familyId,
+            'revoked' => false,
+        ]);
+    }
 }
