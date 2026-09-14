@@ -22,7 +22,7 @@ class RefreshToken extends Model
 
     public function isFamilyCapExpired(): bool
     {
-        return $this->family_created_at->addDays(14)->isPast();
+        return $this->family_created_at->addDays(config('refresh_token.family_cap_expires_in_days'))->isPast();
     }
 
     public function scopeByTokenHash($query, string $tokenHash)
