@@ -198,6 +198,15 @@ Family cap 觸發時同樣會撤銷整條 family，但視為單純過期（`Inva
 
 密碼變更本身不因 RabbitMQ 連線問題而失敗——publisher confirm 逾時或連線失敗只記錄結構化 log（含 user_id、失敗原因、可直接執行的補發指令），不擋主流程。consumer 端則是完全獨立的常駐程序，透過 quorum queue + `x-delivery-limit=3` 機制，暫時性錯誤重試最多 3 次，永久性錯誤立即轉入 DLQ。
 
+### 為什麼不做「撤銷其他裝置但保留當前」
+
+原規劃（Notion 週計畫 Day 6-7）想讓密碼變更時，當下操作的裝置維持登入、只登出其他裝置，但推導後確認架構上做不到，取消此項，維持 `RevokeService::revokeAllByUserId()` 現有的全裝置登出行為：
+
+- **account 服務沒有管道知道「當前是哪個 family_id」**：access token payload 只放 `sub`（見上方「[為什麼 access token 只放 `sub`](#為什麼-access-token-只放-sub使用者-id不放其他使用者資訊)」），且兩服務資料庫不共享（見「[架構總覽](#架構總覽)」），account 服務原生無從得知任何 refresh token/family 資訊。
+- **token 服務不在 `/account/password` 這次請求的呼叫鏈上**：`account/routes/api.php` 的 `/account/password` 是直接掛 `verify.access.token` middleware，由持有 access token 的 client 直接呼叫 account 服務（見 README 上方 curl 範例），token 服務完全沒有介入，所以也沒有任何時間點能讓 token 服務「記下」這次操作對應哪個 family。
+- **唯一繞過方式是讓 client 端自己夾帶識別碼，但不可行**：client 不該持有 refresh token 明碼，而且未經驗證的自報值有被偽造、藉此逃避登出的資安疑慮。
+- **就算解決以上兩點，效果仍有限**：當前裝置的 access token 在剩餘效期內本來就依然可用（RS256 純公鑰驗簽、無法提前作廢），這個限制不是「排除撤銷」這個功能能解決的。
+
 ---
 
 ## 開發進度
@@ -209,7 +218,7 @@ Family cap 觸發時同樣會撤銷整條 family，但視為單純過期（`Inva
 - ✅ Day 1-2：refresh token「滑動 7 天 + family cap 14 天」——見上方「[Refresh token rotation 與竊用偵測](#refresh-token-rotation-與竊用偵測)」
 - ✅ Day 3-4：`token` 服務新增登入端點（`POST /token`，以 Service JWT 呼叫 `account` 服務 `/api/account/authenticate`，成功後透過 `issueForNewFamily()` 產生新的 `family_id`）——見上方「[登入（透過 token 服務）](#登入透過-token-服務)」
 - ⬜ Day 5：`travelTo()` 測試涵蓋滑動過期、cap 過期、換發成功延展三種情境
-- ⬜ Day 6-7：「撤銷其他裝置但保留當前」——`ChangePassword` 事件 payload 加上當前 refresh token 識別碼，`token` 服務 listener 依此排除
+- ❌ Day 6-7（已取消）：「撤銷其他裝置但保留當前」——架構上做不到，理由見下方「[為什麼不做「撤銷其他裝置但保留當前」](#為什麼不做撤銷其他裝置但保留當前)」，維持 `RevokeService::revokeAllByUserId()` 現有的全裝置登出行為
 - ⬜ Day 8：過期資料清理排程（scheduled command）
 - ⬜ Day 9：緩衝日
 
