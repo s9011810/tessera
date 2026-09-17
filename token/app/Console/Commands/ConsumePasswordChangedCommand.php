@@ -146,7 +146,7 @@ class ConsumePasswordChangedCommand extends Command
         try {
             $payload = json_decode($message->getBody(), true, 512, JSON_THROW_ON_ERROR);
 
-            if (!isset($payload['user_id'])) {
+            if (! isset($payload['user_id'])) {
                 throw new PermanentException('Missing user_id in payload');
             }
 

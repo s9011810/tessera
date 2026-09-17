@@ -13,9 +13,7 @@ class RevokeService
      * rotation 鏈（family），全部一併撤銷，與 RefreshAccessToken 裡
      * 只針對單一 family 撤銷的邏輯不同。
      *
-     * @param int $userId 要撤銷所有 refresh token 的使用者 ID
-     *
-     * @return void
+     * @param  int  $userId  要撤銷所有 refresh token 的使用者 ID
      */
     public function revokeAllByUserId(int $userId): void
     {

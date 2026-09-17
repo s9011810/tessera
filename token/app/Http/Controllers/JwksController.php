@@ -27,8 +27,8 @@ class JwksController extends Controller
             'use' => 'sig',
             'alg' => 'RS256',
             'kid' => $this->keyIdGenerator->generate(),
-            'n'   => $this->base64UrlEncode($keyDetails['rsa']['n']),
-            'e'   => $this->base64UrlEncode($keyDetails['rsa']['e']),
+            'n' => $this->base64UrlEncode($keyDetails['rsa']['n']),
+            'e' => $this->base64UrlEncode($keyDetails['rsa']['e']),
         ];
 
         return response()->json(['keys' => [$jwk]]);
@@ -42,10 +42,9 @@ class JwksController extends Controller
      * *
      * * @param string $data 原始 binary 資料
      * * @return string base64url 編碼後的字串
-   */
+     */
     private function base64UrlEncode(string $data): string
     {
         return rtrim(strtr(base64_encode($data), '+/', '-_'), '=');
     }
-
 }

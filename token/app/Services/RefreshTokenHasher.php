@@ -11,8 +11,7 @@ class RefreshTokenHasher
      * （RefreshAccessToken）兩處各自寫死演算法，未來換演算法時
      * 漏改其中一處會導致查詢失效。
      *
-     * @param string $rawToken refresh token 明碼
-     *
+     * @param  string  $rawToken  refresh token 明碼
      * @return string 雜湊後的字串（目前使用 SHA-256）
      */
     public function hash(string $rawToken): string

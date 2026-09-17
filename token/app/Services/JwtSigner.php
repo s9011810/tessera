@@ -17,9 +17,10 @@ class JwtSigner
      * 未檢查即傳入 JWT::encode()，可能導致難以追蹤的錯誤，尚未加上
      * 讀取失敗的防護。
      *
-     * @param array $payload JWT payload 內容
-     * @param string $kid 金鑰識別碼，寫入 JWT header
+     * @param  array  $payload  JWT payload 內容
+     * @param  string  $kid  金鑰識別碼，寫入 JWT header
      * @return string 簽發後的 JWT 字串
+     *
      * @throws \RuntimeException 私鑰檔案讀取失敗
      */
     public function sign(array $payload, string $kid): string
