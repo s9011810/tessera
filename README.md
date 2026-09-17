@@ -217,9 +217,9 @@ Family cap 觸發時同樣會撤銷整條 family，但視為單純過期（`Inva
 
 - ✅ Day 1-2：refresh token「滑動 7 天 + family cap 14 天」——見上方「[Refresh token rotation 與竊用偵測](#refresh-token-rotation-與竊用偵測)」
 - ✅ Day 3-4：`token` 服務新增登入端點（`POST /token`，以 Service JWT 呼叫 `account` 服務 `/api/account/authenticate`，成功後透過 `issueForNewFamily()` 產生新的 `family_id`）——見上方「[登入（透過 token 服務）](#登入透過-token-服務)」
-- ⬜ Day 5：`travelTo()` 測試涵蓋滑動過期、cap 過期、換發成功延展三種情境
+- ✅ Day 5：`travelTo()` 測試涵蓋滑動過期、cap 過期、換發成功延展三種情境——過程中意外發現並修正一個同時影響竊用偵測與 family cap 兩條路徑的 production bug：`refresh()` 原本在 `DB::transaction()` closure 內直接 `throw`，Laravel 捕捉到 closure 拋出的例外會自動 rollback，連 `revokeEntireFamily()` 剛做的撤銷也一併撤銷掉；修正為 closure 內一律不 `throw`、只回傳 outcome 陣列，真正的 `throw` 移到 transaction 提交之後（見 `token/app/Services/RefreshAccessToken.php`）。測試與修復併入同一個 commit（`62ddc78`），避免中間出現紅燈 commit
 - ❌ Day 6-7（已取消）：「撤銷其他裝置但保留當前」——架構上做不到，理由見下方「[為什麼不做「撤銷其他裝置但保留當前」](#為什麼不做撤銷其他裝置但保留當前)」，維持 `RevokeService::revokeAllByUserId()` 現有的全裝置登出行為
-- ⬜ Day 8：過期資料清理排程（scheduled command）
+- 🔶 Day 8（程式碼完成，測試待補）：過期資料清理排程——`RefreshToken` model 新增 `scopeRevokedBefore()` / `scopeOrphanedBefore()` / `scopeEligibleForPruning()` 三個 scope，`PruneExpiredRefreshTokens` command 以 `limit(1000)` + `usleep` 分批刪除已撤銷超過保留天數、或已過期但從未被撤銷的孤兒紀錄，`routes/console.php` 以 `Schedule::command('tokens:prune-expired')->daily()->withoutOverlapping()` 註冊；已用真實資料庫手動驗證兩種清理情境，自動化測試尚未補上
 - ⬜ Day 9：緩衝日
 
 **Week 2 — 參數調校 + 邊界情境測試**：bcrypt cost 實測、IP 維度速率限制門檻（50 次/小時）、rotation 邊界情境測試、補 PHPDoc。
@@ -234,8 +234,9 @@ Family cap 觸發時同樣會撤銷整條 family，但視為單純過期（`Inva
 2. **私鑰/公鑰檔案讀取失敗未防護**：`JwtSigner`/`JwtKeyIdGenerator` 的 `file_get_contents()` 若失敗會回傳 `false`，目前未檢查，可能導致難以追蹤的錯誤。
 3. **金鑰輪替未實作**：目前只有一把固定金鑰對，JWKS 端點的公鑰快取策略（若之後加入快取）需搭配輪替機制才能避免驗證到已作廢金鑰簽發的偽造 token。
 4. **RabbitMQ 連線缺少 heartbeat 設定**：長時間閒置的連線可能因缺少 heartbeat 而被中介設備斷開。
-5. **核心業務邏輯測試覆蓋不完整**：`RefreshAccessToken`、`AuthenticateAccount`、`RegisterAccount`、`ChangePassword` 已有部分測試，但 `ConsumePasswordChangedCommand`/`RevokeService` 的 consumer 迴圈與 DLQ 轉發邏輯目前僅手動驗證，尚無自動化整合測試（依賴真實 RabbitMQ 連線，測試策略待決定）。滑動過期與 family cap（14 天）的邊界情境（`travelTo()` 模擬時間推進）也尚未補上專屬測試。
+5. **核心業務邏輯測試覆蓋不完整**：`RefreshAccessToken` 的滑動過期、family cap（14 天）邊界情境已補上 `travelTo()` 測試，但 `ConsumePasswordChangedCommand`/`RevokeService` 的 consumer 迴圈與 DLQ 轉發邏輯，以及新增的 `PruneExpiredRefreshTokens` 清理排程，目前僅手動驗證，尚無自動化整合測試（前者依賴真實 RabbitMQ 連線，測試策略待決定）。
 6. **舊版本 queue 升級無遷移腳本**：`ConsumePasswordChangedCommand` 若變更 queue 的 `arguments`（如本次新增 quorum queue 設定），RabbitMQ 要求同名 queue 的宣告參數必須完全一致，否則會拋出 `406 PRECONDITION_FAILED` 導致 consumer 崩潰。目前透過更換 queue 名稱處理，尚無自動化遷移流程。
+7. **`tokens:prune-expired` 排程尚未接上執行器**：`routes/console.php` 已用 `Schedule::command('tokens:prune-expired')->daily()->withoutOverlapping()` 註冊，但 Laravel 排程需要每分鐘執行一次 `php artisan schedule:run` 才會真正觸發；`docker-compose.yml` 目前沒有比照 `token-consumer` 常駐服務另外設置排程容器，這個每日清理指令實際上不會自動執行。
 
 ---
 
@@ -248,6 +249,7 @@ Family cap 觸發時同樣會撤銷整條 family，但視為單純過期（`Inva
 - **php-amqplib 依賴 PHP 擴充**：需要 `bcmath`、`ext-sockets`，Docker 映像預設不含，需在 Dockerfile 補上並 `--no-cache` 重建、`--force-recreate` 讓容器真正使用新映像。
 - **WSL2 IPv6 連線問題**：Docker build 拉取映像檔時，WSL2 可能優先嘗試 IPv6（`Network is unreachable`）才 fallback IPv4，導致間歇性逾時，通常重試即可解決。
 - **RabbitMQ 帳密設定要跟 `docker-compose.yml` 一致**：預設的 `guest`/`guest` 不會生效，需對照 `RABBITMQ_DEFAULT_USER`/`RABBITMQ_DEFAULT_PASS`。
+- **`DB::transaction()` closure 內 `throw` 會連累已完成的撤銷一起 rollback**：`RefreshAccessToken::refresh()` 原本在同一個 transaction closure 裡先呼叫 `revokeEntireFamily()` 再直接 `throw` 例外，Laravel 捕捉到 closure 拋出例外會自動整包 rollback，連剛做的撤銷都一併被撤銷；改成 closure 只回傳 outcome 陣列、真正的 `throw` 移到 transaction 外才解決。另外一支既有測試用 `expectException()` 搭配寫在拋出呼叫之後的 `assertDatabaseMissing()`，例外一拋出就中斷方法、那行斷言從未真正執行過，是一支「假綠燈」，掩蓋了同一顆 bug 在竊用偵測路徑上的存在——`expectException()` 之後若還有斷言，要嘛挪到呼叫之前，要嘛改用 `try/catch` 手動斷言。
 - **`changePassword` 端點一度完全沒有路由**：`ChangePassword` Service、Controller 方法都已寫好，PHPDoc 也齊全，但 `routes/api.php` 從未註冊對應路由，功能實際上完全打不通——直到撰寫 README 的 curl 範例時才發現。額外缺少的是一個驗證使用者 access token 的 middleware（專案未使用 Sanctum/Passport，`$request->user()` 不會自動生效），補上 `VerifyAccessTokenMiddleware` 後才完整串通。這是 README 撰寫過程本身帶來的價值：逼著重新走一遍完整的使用者流程，才揪出這個「看起來完整、實際打不通」的缺口。
 
 ---
