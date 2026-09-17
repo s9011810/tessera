@@ -39,4 +39,23 @@ class RefreshToken extends Model
     {
         return $this->expires_at->isPast();
     }
+
+    public function scopeRevokedBefore($query, $cutoff)
+    {
+        return $query->where('revoked', true)
+            ->where('revoked_at', '<', $cutoff);
+    }
+
+    public function scopeOrphanedBefore($query, $cutoff)
+    {
+        return $query->where('revoked', false)
+            ->where('expires_at', '<', $cutoff);
+    }
+
+    public function scopeEligibleForPruning($query, $cutoff)
+    {
+        return $query->where(function ($q) use ($cutoff) {
+            $q->revokedBefore($cutoff)->orWhere(fn ($q2) => $q2->orphanedBefore($cutoff));
+        });
+    }
 }
