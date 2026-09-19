@@ -2,6 +2,13 @@
 
 namespace App\Enums;
 
+use App\Models\LoginFailure;
+use App\Support\LoginEventRecorder;
+
+/**
+ * 登入失敗原因，記錄於 {@see LoginFailure} 的 failure_reason 欄位，
+ * 由 {@see LoginEventRecorder} 寫入。
+ */
 enum LoginFailureReason: int
 {
     // 登入錯誤原因
