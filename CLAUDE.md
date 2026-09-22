@@ -81,7 +81,13 @@ To check without modifying files, add `--test` to either command above. Do not h
 - Propose a commit plan mapping each fix to a specific Conventional Commit, and wait for approval before applying medium/high-severity fixes.
 - Then fix, re-run Pint/tests via Docker, and stage/commit per the rules above.
 
+## Documentation Sync
+
+- READMEs and the Notion project plan are kept in sync manually. Before updating either one, verify every factual claim against the actual source code first — do not trust Notion's existing text or a previous README wording as ground truth.
+- Commit documentation-only changes separately from code changes, per the Commit Message Convention above.
+
 ## Accuracy Rules
 
 - Before making any claim about what a class/method does, read the actual source and cite file:line. Do not infer behavior from names.
 - Use precise verbs — say exactly which component calls which method; avoid vague words like "triggers" or "handles".
+- When restating a claim from Notion, a README, or an earlier answer in this conversation, re-verify it against the current source before repeating it — don't assume it's still accurate.
